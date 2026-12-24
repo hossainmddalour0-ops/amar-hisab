@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="bn"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0b6e56">
+<link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon-192.png">
+<title>আমার হিসাব</title>
+<meta name="claude:search" content="Bangla personal expense tracker in taka. Add income and expenses, set category budgets, see daily safe spending, track loans and savings, export CSV.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;700&display=swap">
+<style>
+/* layout: single phone column, balance card, tabs */
+:root{--bg:#eef3f1;--card:#fff;--fg:#14241f;--mute:#5a6d66;--line:#d5e0dc;--accent:#0b6e56;--on:#fff;--bad:#b3362b;--warn:#a86508}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f1715;--card:#19231f;--fg:#e5efeb;--mute:#97aba4;--line:#2c3a35;--accent:#4cc3a0;--on:#06231a;--bad:#f0867b;--warn:#e9ad52;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0f1715;--card:#19231f;--fg:#e5efeb;--mute:#97aba4;--line:#2c3a35;--accent:#4cc3a0;--on:#06231a;--bad:#f0867b;--warn:#e9ad52;color-scheme:dark}
+body{background:var(--bg);color:var(--fg);font:16px/1.5 'Hind Siliguri',system-ui,sans-serif}
+main{max-width:520px;margin:auto;padding-block:14px 40px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:grid;gap:12px}
+main>*,section{min-width:0}section{display:grid;gap:12px}[hidden]{display:none!important}
+h1{font-size:1.25rem;margin:0}h2{font-size:1rem;margin:0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;display:grid;gap:10px}
+.row{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.big{font-size:2.1rem;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.2}
+small,.mute{color:var(--mute)}.bad{color:var(--bad)}.warn{color:var(--warn)}
+button,input,select{font:inherit;color:inherit;border:1px solid var(--line);background:var(--card);border-radius:8px;padding:8px 10px;min-width:0;max-width:100%}
+button{cursor:pointer}button.go{background:var(--accent);color:var(--on);border-color:var(--accent);font-weight:700}
+button:disabled{opacity:.5}:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+form{display:grid;grid-template-columns:1fr 1fr;gap:8px}form>*{width:100%;box-sizing:border-box}form .full{grid-column:1/-1}
+nav{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}nav button[aria-pressed="true"]{background:var(--accent);color:var(--on)}
+.bar{height:8px;border-radius:8px;background:var(--line);overflow:hidden}.bar i{display:block;height:100%;background:var(--accent)}
+.item{border-top:1px solid var(--line);padding-top:8px;display:flex;gap:8px;align-items:center}.item>div{flex:1;min-width:0;overflow-wrap:anywhere}
+.x{padding:2px 9px}
+</style>
+<style>body{margin:0}</style></head><body>
+<main>
+<div class="row"><h1>আমার হিসাব</h1><input type="month" id="month" aria-label="মাস"></div>
+<div id="note" class="mute" role="status">লোড হচ্ছে…</div>
+<div class="card"><small>হাতে আছে</small><div class="big" id="left">—</div><div id="sum" class="mute"></div><div id="daily"></div></div>
+<nav id="nav"></nav>
+<section id="t0">
+ <div class="card"><h2 id="ftitle">নতুন হিসাব</h2>
+  <form id="tx">
+   <select id="type" aria-label="ধরন"><option value="out">খরচ</option><option value="in">আয়</option></select>
+   <input id="amt" inputmode="decimal" placeholder="টাকা" aria-label="টাকা" required>
+   <select id="cat" aria-label="খাত"></select><input type="date" id="date" aria-label="তারিখ" required>
+   <input class="full" id="memo" placeholder="কিসের জন্য? (না লিখলেও হবে)" aria-label="বিবরণ">
+   <button class="go full" id="save">যোগ করো</button>
+   <button type="button" class="full" id="cancel" hidden>বাতিল</button>
+  </form></div>
+ <div class="card"><h2>মাসের নির্দিষ্ট হিসাব</h2><small>টাকা পেলে বা দিলে বোতামে চাপ দাও।</small><div id="fixed"></div></div>
+</section>
+<section id="t1" hidden>
+ <div class="card"><h2>বাজেট বনাম খরচ</h2><div id="budget"></div></div>
+ <div class="card"><h2>বাজেট বদলাও</h2><form id="bform"></form></div>
+</section>
+<section id="t2" hidden>
+ <div class="card"><div class="row"><h2>সব লেনদেন</h2><button id="csv" hidden>CSV ডাউনলোড</button></div>
+  <input id="q" placeholder="খুঁজো: খাত বা বিবরণ" aria-label="খুঁজো"><div id="list"></div></div>
+</section>
+<section id="t3" hidden>
+ <div class="card"><h2>ধার-দেনা</h2>
+  <form id="loan"><select id="ldir" aria-label="ধরন"><option value="gave">আমি ধার দিয়েছি</option><option value="took">আমি ধার নিয়েছি</option></select>
+  <input id="lamt" inputmode="decimal" placeholder="টাকা" aria-label="টাকা" required><input class="full" id="lname" placeholder="কার সাথে" aria-label="নাম" required><button class="go full">রাখো</button></form>
+  <small>ধারের টাকা ওপরের ব্যালেন্সে ধরা হয় না। ব্যালেন্সে আনতে চাইলে আয় বা খরচ হিসেবেও লিখো।</small><div id="loans"></div></div>
+ <div class="card"><h2>ব্যাকআপ</h2><small>মাসে অন্তত একবার ব্যাকআপ নামিয়ে রাখো। ফোন বদলালে বা ডেটা মুছে গেলে এই ফাইল দিয়ে ফেরত আনবে।</small>
+  <button type="button" id="backup">ব্যাকআপ নামাও</button><label>ব্যাকআপ ফেরত আনো (এখনকার হিসাব বদলে যাবে)<input type="file" id="restore" accept=".json,application/json" style="width:100%;box-sizing:border-box"></label></div>
+ <div class="card"><h2>সঞ্চয়</h2><div id="saving"></div><form id="goal"><input id="gamt" inputmode="decimal" placeholder="লক্ষ্য (টাকা)" aria-label="সঞ্চয়ের লক্ষ্য"><button>লক্ষ্য ঠিক করো</button></form></div>
+</section>
+</main>
+<script>
+const CATS=['মিল','মেস ভাড়া','বাড়ি যাতায়াত','নাস্তা-চা','লোকাল ভাড়া','পড়াশোনা','মোবাইল-নেট','ব্যক্তিগত','সঞ্চয়','অন্যান্য'];
+const INC=['বাবার দেওয়া','বেতন','অন্য আয়'];
+const DEF={budget:{'মিল':2400,'মেস ভাড়া':2000,'বাড়ি যাতায়াত':500,'নাস্তা-চা':700,'লোকাল ভাড়া':200,'পড়াশোনা':500,'মোবাইল-নেট':250,'ব্যক্তিগত':250,'সঞ্চয়':2000,'অন্যান্য':200},loans:[],goal:0};
+const FIXED=[['in','বাবার দেওয়া',5000],['in','বেতন',4000],['out','মিল'],['out','মেস ভাড়া'],['out','বাড়ি যাতায়াত'],['out','সঞ্চয়']];
+const $=id=>document.getElementById(id);
+const bn=n=>Math.round(n).toLocaleString('bn-BD')+'৳';
+const num=s=>{const v=parseFloat(String(s).replace(/[০-৯]/g,d=>'০১২৩৪৫৬৭৮৯'.indexOf(d)).replace(/,/g,''));return v>0&&v<1e8?v:0};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const pad=n=>String(n).padStart(2,'0');
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())};
+let data={},ready=false,editing=null,col=null,dl=null;
+const settings=()=>({...DEF,...data.settings});
+const txs=m=>(data['m-'+m]?.tx)||[];
+const allTx=()=>Object.keys(data).filter(k=>k.startsWith('m-')).flatMap(k=>data[k].tx||[]);
+let chain=Promise.resolve();
+function put(id,val){
+ data={...data,[id]:val};render();
+ chain=chain.then(async()=>{
+  if(col)await col.doc(id).set(val);else localStorage.setItem('hisab',JSON.stringify(data));
+  $('note').textContent=col?'সেভ হয়েছে':'সেভ হয়েছে';
+ }).catch(()=>{$('note').textContent='সেভ হয়নি। ইন্টারনেট দেখে আবার চেষ্টা করো।'});
+}
+function cats(){$('cat').innerHTML=($('type').value==='in'?INC:CATS).map(c=>'<option>'+c+'</option>').join('')}
+function reset(){editing=null;$('amt').value=$('memo').value='';$('date').value=today();$('ftitle').textContent='নতুন হিসাব';$('save').textContent='যোগ করো';$('cancel').hidden=true}
+function addTx(t,old){
+ if(old){const m=old.date.slice(0,7);put('m-'+m,{tx:txs(m).filter(x=>x.id!==old.id)})}
+ const m=t.date.slice(0,7);put('m-'+m,{tx:[...txs(m),t]});
+}
+function render(){
+ const m=$('month').value,s=settings(),list=txs(m);
+ const tot=k=>list.filter(x=>x.type===k).reduce((a,x)=>a+x.amt,0);
+ const inc=tot('in'),out=tot('out'),spent=c=>list.filter(x=>x.type==='out'&&x.cat===c).reduce((a,x)=>a+x.amt,0);
+ $('left').textContent=bn(inc-out);$('left').className='big'+(inc<out?' bad':'');
+ $('sum').textContent='আয় '+bn(inc)+' · খরচ '+bn(out);
+ const now=today();
+ if(m===now.slice(0,7)){
+  const d=new Date(),days=new Date(d.getFullYear(),d.getMonth()+1,0).getDate()-d.getDate()+1;
+  const due=['মিল','মেস ভাড়া','বাড়ি যাতায়াত','সঞ্চয়'].reduce((a,c)=>a+Math.max(0,s.budget[c]-spent(c)),0);
+  const free=inc-out-due,tod=list.filter(x=>x.type==='out'&&x.date===now).reduce((a,x)=>a+x.amt,0);
+  $('daily').textContent=free>0?'আজ খরচ '+bn(tod)+' · বাকি দিনগুলোতে দিনে প্রায় '+bn(free/days)+' খরচ করতে পারো':'আজ খরচ '+bn(tod)+' · নির্দিষ্ট খরচ বাদে হাতে বাড়তি টাকা নেই';
+ }else $('daily').textContent='';
+ $('fixed').innerHTML=FIXED.map((f,i)=>{const amt=f[2]||s.budget[f[1]],done=list.some(x=>x.type===f[0]&&x.cat===f[1]&&x.fixed);
+  return '<div class="item"><div>'+f[1]+' <small>'+bn(amt)+'</small></div><button data-fix="'+i+'"'+(done||!ready?' disabled':'')+'>'+(done?'হয়েছে ✓':f[0]==='in'?'পেয়েছি':'দিয়েছি')+'</button></div>'}).join('');
+ $('budget').innerHTML=CATS.map(c=>{const b=s.budget[c],v=spent(c),p=b?v/b*100:v?100:0,over=v>b;
+  return '<div class="item"><div><div class="row"><span>'+c+'</span><small class="'+(over?'bad':p>=80?'warn':'')+'">'+bn(v)+' / '+bn(b)+(over?' · বেশি '+bn(v-b):'')+'</small></div><div class="bar"><i style="width:'+Math.min(100,p)+'%'+(over?';background:var(--bad)':'')+'"></i></div></div></div>'}).join('')+'<p class="mute">মোট বাজেট '+bn(CATS.reduce((a,c)=>a+s.budget[c],0))+'</p>';
+ if(!$('bform').contains(document.activeElement))$('bform').innerHTML=CATS.map((c,i)=>'<label>'+c+'<input inputmode="decimal" id="b'+i+'" value="'+s.budget[c]+'" style="width:100%;box-sizing:border-box"></label>').join('')+'<button class="go full"'+(ready?'':' disabled')+'>বাজেট সেভ করো</button>';
+ const q=$('q').value.trim();
+ const shown=list.filter(x=>!q||(x.cat+' '+x.memo).includes(q)).sort((a,b)=>b.date.localeCompare(a.date));
+ $('list').innerHTML=shown.map(x=>'<div class="item"><div>'+esc(x.cat)+(x.memo?' · '+esc(x.memo):'')+'<br><small>'+new Date(x.date+'T00:00').toLocaleDateString('bn-BD',{day:'numeric',month:'short'})+'</small></div><b class="'+(x.type==='out'?'bad':'')+'">'+(x.type==='out'?'−':'+')+bn(x.amt)+'</b><button class="x" data-edit="'+esc(x.id)+'" aria-label="বদলাও">✎</button><button class="x" data-del="'+esc(x.id)+'" aria-label="মোছো">✕</button></div>').join('')||'<p class="mute">এই মাসে কোনো হিসাব নেই। “যোগ” ট্যাব থেকে প্রথমটা লেখো।</p>';
+ $('loans').innerHTML=s.loans.map((l,i)=>'<div class="item"><div>'+esc(l.name)+'<br><small>'+(l.dir==='gave'?'আমি পাবো':'আমি দেবো')+'</small></div><b>'+bn(l.amt)+'</b><button data-loan="'+i+'">শোধ</button></div>').join('')||'<p class="mute">কোনো ধার বাকি নেই।</p>';
+ const sv=allTx().filter(x=>x.type==='out'&&x.cat==='সঞ্চয়').reduce((a,x)=>a+x.amt,0);
+ $('saving').innerHTML='<div class="big">'+bn(sv)+'</div>'+(s.goal?'<div class="bar"><i style="width:'+Math.min(100,sv/s.goal*100)+'%"></i></div><small>লক্ষ্য '+bn(s.goal)+'</small>':'<small>“সঞ্চয়” খাতে যা রাখবে তা এখানে জমবে।</small>');
+ document.querySelectorAll('form .go,#goal button').forEach(b=>b.disabled=!ready);
+}
+['যোগ','বাজেট','লেনদেন','ধার-সঞ্চয়'].forEach((t,i)=>{const b=document.createElement('button');b.textContent=t;b.setAttribute('aria-pressed',i===0);b.onclick=()=>tab(i);$('nav').append(b)});
+function tab(i){[0,1,2,3].forEach(j=>{$('t'+j).hidden=i!==j;$('nav').children[j].setAttribute('aria-pressed',i===j)})}
+$('month').value=today().slice(0,7);$('type').onchange=cats;cats();reset();
+$('month').onchange=()=>{if(!$('month').value)$('month').value=today().slice(0,7);reset();render()};
+$('q').oninput=render;$('cancel').onclick=reset;
+$('tx').onsubmit=e=>{e.preventDefault();const amt=num($('amt').value);if(!ready)return;if(!amt){$('note').textContent='টাকার পরিমাণ ঠিক করে লেখো।';return}
+ addTx({id:editing?.id||Date.now()+'-'+Math.random().toString(36).slice(2,6),type:$('type').value,amt,cat:$('cat').value,date:$('date').value,memo:$('memo').value.trim().slice(0,120),fixed:editing?.fixed||false},editing);
+ $('month').value=$('date').value.slice(0,7);reset();render()};
+document.addEventListener('click',e=>{const d=e.target.dataset;if(!ready||!d)return;const m=$('month').value,s=settings();
+ if(d.fix){const f=FIXED[d.fix],t=today();addTx({id:Date.now()+'-f',type:f[0],cat:f[1],amt:f[2]||s.budget[f[1]],date:t.startsWith(m)?t:m+'-01',memo:'',fixed:true})}
+ if(d.del){if(e.target.textContent==='✕'){e.target.textContent='মুছবে?';return}put('m-'+m,{tx:txs(m).filter(x=>x.id!==d.del)})}
+ if(d.edit){const x=txs(m).find(x=>x.id===d.edit);editing=x;$('type').value=x.type;cats();$('cat').value=x.cat;$('amt').value=x.amt;$('date').value=x.date;$('memo').value=x.memo;$('ftitle').textContent='হিসাব বদলাও';$('save').textContent='সেভ করো';$('cancel').hidden=false;tab(0)}
+ if(d.loan){if(e.target.textContent==='শোধ'){e.target.textContent='নিশ্চিত?';return}put('settings',{...s,loans:s.loans.filter((_,i)=>i!=d.loan)})}
+});
+$('bform').onsubmit=e=>{e.preventDefault();const s=settings(),b={};CATS.forEach((c,i)=>b[c]=num($('b'+i).value));document.activeElement.blur();put('settings',{...s,budget:b})};
+$('loan').onsubmit=e=>{e.preventDefault();const s=settings(),amt=num($('lamt').value);if(!ready||!amt)return;put('settings',{...s,loans:[...s.loans,{dir:$('ldir').value,amt,name:$('lname').value.trim().slice(0,60)}]});e.target.reset()};
+$('goal').onsubmit=e=>{e.preventDefault();if(!ready)return;put('settings',{...settings(),goal:num($('gamt').value)});e.target.reset()};
+$('csv').onclick=()=>{const c=v=>'"'+String(v).replace(/^[=+\-@]/,"'$&").replace(/"/g,'""')+'"';
+ const rows=[['তারিখ','ধরন','খাত','টাকা','বিবরণ'],...allTx().sort((a,b)=>a.date.localeCompare(b.date)).map(x=>[x.date,x.type==='in'?'আয়':'খরচ',x.cat,x.amt,x.memo])];
+ dl.save({filename:'amar-hisab.csv',data:'\ufeff'+rows.map(r=>r.map(c).join(',')).join('\n')}).catch(()=>{})};
+render();
+function local(){try{data=JSON.parse(localStorage.getItem('hisab'))||{}}catch(e){}ready=true;$('note').textContent='হিসাব শুধু এই ফোনেই থাকছে।';render()}
+function download(name,text){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text]));a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),5000)}
+function clean(d){const o={},n=v=>Number(v)>0?Number(v):0;
+ for(const k of Object.keys(d)){
+  if(/^m-\d{4}-\d{2}$/.test(k))o[k]={tx:d[k].tx.map(x=>({id:String(x.id),type:x.type==='in'?'in':'out',amt:n(x.amt),cat:String(x.cat),date:String(x.date),memo:String(x.memo||''),fixed:!!x.fixed}))};
+  if(k==='settings'){const s=d[k],b={};CATS.forEach(c=>b[c]=n(s.budget[c]));o[k]={budget:b,goal:n(s.goal),loans:s.loans.map(l=>({dir:l.dir==='took'?'took':'gave',amt:n(l.amt),name:String(l.name)}))}}
+ }
+ if(!Object.keys(o).length)throw 0;return o}
+$('backup').onclick=()=>download('amar-hisab-backup-'+today()+'.json',JSON.stringify(data));
+$('restore').onchange=async e=>{const f=e.target.files[0];if(!f)return;
+ try{const d=clean(JSON.parse(await f.text()));localStorage.setItem('hisab',JSON.stringify(d));data=d;render();$('note').textContent='ব্যাকআপ ফেরত এসেছে।'}
+ catch(err){$('note').textContent='এই ফাইলটা ঠিক ব্যাকআপ ফাইল নয়।'}e.target.value=''};
+dl={save:async f=>download(f.filename,f.data)};$('csv').hidden=false;
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+if(navigator.storage?.persist)navigator.storage.persist();
+local();
+</script>
+</body></html>
